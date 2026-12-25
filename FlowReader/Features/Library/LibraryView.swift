@@ -16,7 +16,7 @@ struct LibraryView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Book.lastOpenedAt, order: .reverse) private var books: [Book]
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
 
     @State private var navPath = NavigationPath()
     @State private var coverPickBook: Book? = nil
@@ -46,6 +46,17 @@ struct LibraryView: View {
         case .favorites:  result = result.filter { $0.isFavorite == true }
         }
         return result
+    }
+
+    /// The card hides while searching or filtering, so those results stay complete.
+    private var continueBook: Book? {
+        guard searchText.isEmpty, activeFilter == .all else { return nil }
+        return books.continueReading
+    }
+
+    private var gridBooks: [Book] {
+        guard let continueBook else { return filteredBooks }
+        return filteredBooks.filter { $0.id != continueBook.id }
     }
 
     var body: some View {
@@ -119,38 +130,24 @@ struct LibraryView: View {
 
     private var bookGrid: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(filteredBooks) { book in
+            if let book = continueBook {
+                NavigationLink(value: book) {
+                    ContinueReadingCard(book: book)
+                }
+                .buttonStyle(.plain)
+                .contextMenu { bookMenu(for: book) }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+            }
+
+            LazyVGrid(columns: columns, spacing: 20) {
+                ForEach(gridBooks) { book in
                     NavigationLink(value: book) {
                         BookCard(book: book)
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        Button { navPath.append(book) } label: {
-                            Label("Открыть", systemImage: "book")
-                        }
-                        Button { infoBook = book } label: {
-                            Label("Информация", systemImage: "info.circle")
-                        }
-                        Button { coverPickBook = book } label: {
-                            Label("Сменить обложку", systemImage: "photo")
-                        }
-                        Button {
-                            book.isFavorite = !(book.isFavorite == true)
-                            try? modelContext.save()
-                        } label: {
-                            Label(
-                                book.isFavorite == true ? "Убрать из избранного" : "В избранное",
-                                systemImage: book.isFavorite == true ? "bookmark.slash" : "bookmark"
-                            )
-                        }
-                        Divider()
-                        Button(role: .destructive) {
-                            bookToDelete = book
-                            showDeleteConfirm = true
-                        } label: {
-                            Label("Удалить", systemImage: "trash")
-                        }
+                        bookMenu(for: book)
                     }
                 }
 
@@ -205,6 +202,35 @@ struct LibraryView: View {
                 }
             }
             .background(DS.Color.background)
+        }
+    }
+
+    @ViewBuilder
+    private func bookMenu(for book: Book) -> some View {
+        Button { navPath.append(book) } label: {
+            Label("Открыть", systemImage: "book")
+        }
+        Button { infoBook = book } label: {
+            Label("Информация", systemImage: "info.circle")
+        }
+        Button { coverPickBook = book } label: {
+            Label("Сменить обложку", systemImage: "photo")
+        }
+        Button {
+            book.isFavorite = !(book.isFavorite == true)
+            try? modelContext.save()
+        } label: {
+            Label(
+                book.isFavorite == true ? "Убрать из избранного" : "В избранное",
+                systemImage: book.isFavorite == true ? "bookmark.slash" : "bookmark"
+            )
+        }
+        Divider()
+        Button(role: .destructive) {
+            bookToDelete = book
+            showDeleteConfirm = true
+        } label: {
+            Label("Удалить", systemImage: "trash")
         }
     }
 
@@ -420,6 +446,66 @@ struct BookInfoView: View {
     }
 }
 
+// MARK: - ContinueReadingCard
+
+struct ContinueReadingCard: View {
+    let book: Book
+
+    var body: some View {
+        HStack(spacing: 14) {
+            CoverImage(title: book.title, path: book.coverImagePath)
+                .frame(width: 68)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Продолжить чтение")
+                    .font(.system(size: 12))
+                    .foregroundStyle(DS.Color.accent)
+                Text(book.title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(DS.Color.textPrimary)
+                    .lineLimit(1)
+                Text(book.author.isEmpty ? "Неизвестный автор" : book.author)
+                    .font(.system(size: 13))
+                    .foregroundStyle(DS.Color.textSecondary)
+                    .lineLimit(1)
+                BookProgressBar(progress: book.readingProgress)
+                    .padding(.top, 6)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .background(DS.Color.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - BookProgressBar
+
+struct BookProgressBar: View {
+    let progress: Float
+
+    var body: some View {
+        HStack(spacing: 6) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(DS.Color.separator)
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(DS.Color.accent)
+                        .frame(width: geo.size.width * CGFloat(max(0, min(1, progress))))
+                }
+            }
+            .frame(height: 2)
+
+            Text("\(Int(progress * 100))%")
+                .font(.system(size: 11))
+                .foregroundStyle(DS.Color.textTertiary)
+                .frame(width: 30, alignment: .trailing)
+        }
+    }
+}
+
 // MARK: - BookCard
 
 struct BookCard: View {
@@ -455,23 +541,7 @@ struct BookCard: View {
             }
             .frame(height: 36, alignment: .topLeading)
 
-            HStack(spacing: 6) {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 1)
-                            .fill(DS.Color.separator)
-                        RoundedRectangle(cornerRadius: 1)
-                            .fill(DS.Color.accent)
-                            .frame(width: geo.size.width * CGFloat(max(0, min(1, book.readingProgress))))
-                    }
-                }
-                .frame(height: 2)
-
-                Text("\(Int(book.readingProgress * 100))%")
-                    .font(.system(size: 11))
-                    .foregroundStyle(DS.Color.textTertiary)
-                    .frame(width: 30, alignment: .trailing)
-            }
+            BookProgressBar(progress: book.readingProgress)
         }
     }
 }

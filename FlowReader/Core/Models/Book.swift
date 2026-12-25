@@ -47,3 +47,11 @@ final class Book {
         self.bookmarks = []
     }
 }
+
+extension Collection where Element == Book {
+    /// The most recently opened book that isn't finished yet.
+    var continueReading: Book? {
+        filter { $0.lastOpenedAt != nil && $0.readingProgress < 1 }
+            .max { ($0.lastOpenedAt ?? .distantPast) < ($1.lastOpenedAt ?? .distantPast) }
+    }
+}

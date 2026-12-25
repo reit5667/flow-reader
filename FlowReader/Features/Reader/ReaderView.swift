@@ -160,6 +160,8 @@ struct ReaderView: View {
         .background(NavigationBackSwipeEnabler())
         .onAppear {
             progress = book.readingProgress
+            book.lastOpenedAt = Date()
+            try? modelContext.save()
             if settingsQuery.isEmpty {
                 let defaults = ReaderSettings()
                 modelContext.insert(defaults)
@@ -690,7 +692,12 @@ struct ReaderWebView: UIViewRepresentable {
         ::selection { background-color: \(selectionBg) !important; }
         ::-webkit-selection { background-color: \(selectionBg) !important; }
         p { margin: 0.4em 0; text-indent: 1.5em; text-align: justify; }
-        h1, h2, h3, h4 { font-weight: bold; margin: 1em 0 0.4em; text-indent: 0; text-align: left; }
+        h1, h2, h3, h4 { font-weight: bold; line-height: 1.25; margin: 1.6em 0 1em; }
+        h1 { font-size: 1.6em; }
+        h2 { font-size: 1.4em; }
+        h3, h4 { font-size: 1.15em; }
+        /* FB2 titles wrap their lines in <p>; books may also bring their own alignment. */
+        h1, h2, h3, h4, h1 p, h2 p, h3 p, h4 p { text-indent: 0 !important; text-align: center !important; }
         img { max-width: 100%; height: auto; display: block; margin: 1em auto; }
         a { color: \(linkColor); text-decoration: underline; }
         """

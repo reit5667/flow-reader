@@ -51,4 +51,3 @@ SwiftData хранит три модели:
 - Распаковка ZIP написана дважды: в `ImportService` и в `EPUBParser`.
 - `SidebarView` нигде не вызывается: его заменила нижняя панель.
 - Поля `Book.currentOffset` и `ReaderSettings.orientation` не используются.
-- Сетка библиотеки в 3 колонки, в дизайне v2 указаны 2.
