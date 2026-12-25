@@ -36,3 +36,22 @@ targets:
         SWIFT_EMIT_LOC_STRINGS: YES
         DEVELOPMENT_TEAM: Q4H92B5WW9
         CODE_SIGN_STYLE: Automatic
+    scheme:
+      testTargets:
+        - FlowReaderTests
+
+  FlowReaderTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: FlowReaderTests
+    dependencies:
+      - target: FlowReader
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vsharavin.flowreader.tests
+        PRODUCT_NAME: FlowReaderTests
+        GENERATE_INFOPLIST_FILE: YES
+        DEVELOPMENT_TEAM: Q4H92B5WW9
+        CODE_SIGN_STYLE: Automatic
