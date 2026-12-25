@@ -36,6 +36,10 @@ final class ImportService {
             return try importFromZip(url: url, context: context)
         }
 
+        return try importBookFile(url: url, context: context)
+    }
+
+    private func importBookFile(url: URL, context: ModelContext) throws -> Book {
         guard let format = bookFormat(for: url) else {
             throw ImportError.unsupportedFormat
         }
@@ -110,7 +114,7 @@ final class ImportService {
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        try extractZIP(data: data, to: tempDir)
+        try ZIPExtractor.extract(data: data, to: tempDir)
 
         // Find first .fb2 or .epub inside the archive
         let enumerator = FileManager.default.enumerator(
@@ -131,86 +135,6 @@ final class ImportService {
             throw ImportError.noBookInArchive
         }
 
-        guard let format = bookFormat(for: foundURL) else {
-            throw ImportError.unsupportedFormat
-        }
-
-        let attributes = try FileManager.default.attributesOfItem(atPath: foundURL.path)
-        let fileSize = attributes[.size] as? Int ?? 0
-        guard fileSize <= maxFileSizeBytes else {
-            throw ImportError.fileTooLarge
-        }
-
-        let relativePath = try FileStorageService.shared.saveBook(from: foundURL)
-        let savedURL = FileStorageService.shared.absoluteBookURL(relativePath: relativePath)
-        let titleFromFilename = foundURL.deletingPathExtension().lastPathComponent
-        let book = Book(title: titleFromFilename, author: "Неизвестен", filePath: relativePath, format: format)
-
-        do {
-            try validateAndEnrichMetadata(book: book, fileURL: savedURL, format: format)
-        } catch {
-            try? FileStorageService.shared.deleteBook(relativePath: relativePath)
-            throw ImportError.fileCorrupted(error.localizedDescription)
-        }
-
-        context.insert(book)
-        try context.save()
-        return book
-    }
-
-    private func extractZIP(data: Data, to destDir: URL) throws {
-        var offset = 0
-        let bytes = [UInt8](data)
-        let count = bytes.count
-
-        while offset + 30 < count {
-            guard bytes[offset] == 0x50, bytes[offset+1] == 0x4B,
-                  bytes[offset+2] == 0x03, bytes[offset+3] == 0x04 else { break }
-
-            let compression = UInt16(bytes[offset+8]) | (UInt16(bytes[offset+9]) << 8)
-            let compressedSize = Int(
-                UInt32(bytes[offset+18]) | (UInt32(bytes[offset+19]) << 8)
-                | (UInt32(bytes[offset+20]) << 16) | (UInt32(bytes[offset+21]) << 24)
-            )
-            let uncompressedSize = Int(
-                UInt32(bytes[offset+22]) | (UInt32(bytes[offset+23]) << 8)
-                | (UInt32(bytes[offset+24]) << 16) | (UInt32(bytes[offset+25]) << 24)
-            )
-            let filenameLen = Int(UInt16(bytes[offset+26]) | (UInt16(bytes[offset+27]) << 8))
-            let extraLen   = Int(UInt16(bytes[offset+28]) | (UInt16(bytes[offset+29]) << 8))
-
-            let filenameStart = offset + 30
-            let filenameEnd   = filenameStart + filenameLen
-            guard filenameEnd <= count else { break }
-
-            let filenameBytes = Array(bytes[filenameStart..<filenameEnd])
-            guard let filename = String(bytes: filenameBytes, encoding: .utf8) ?? String(bytes: filenameBytes, encoding: .windowsCP1251) else {
-                offset = filenameEnd + extraLen + compressedSize
-                continue
-            }
-
-            let dataStart = filenameEnd + extraLen
-            let dataEnd   = dataStart + compressedSize
-            guard dataEnd <= count else { break }
-
-            if !filename.hasSuffix("/") {
-                let fileURL = destDir.appendingPathComponent(filename)
-                try? FileManager.default.createDirectory(
-                    at: fileURL.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                let compressed = Data(bytes[dataStart..<dataEnd])
-                let fileData: Data
-                if compression == 8 {
-                    fileData = try (compressed as NSData).decompressed(using: .zlib) as Data
-                    _ = uncompressedSize
-                } else {
-                    fileData = compressed
-                }
-                try fileData.write(to: fileURL)
-            }
-
-            offset = dataEnd
-        }
+        return try importBookFile(url: foundURL, context: context)
     }
 }

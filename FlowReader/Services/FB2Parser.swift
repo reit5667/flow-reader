@@ -42,6 +42,8 @@ final class FB2Parser: NSObject, XMLParserDelegate {
     private var inNickname = false
     private var inMiddleName = false
     private var inBody = false
+    private var bodyCount = 0
+    private var inNotesBody = false
     private var inNote = false
     private var noteId: String?
 
@@ -74,9 +76,10 @@ final class FB2Parser: NSObject, XMLParserDelegate {
 
         // Replace image placeholders with base64 data URIs
         for (id, entry) in binaries {
-            let placeholder = "__fb2img__\(id)"
+            // Quotes keep "pic_1" from matching the start of "pic_10"
+            let placeholder = "\"__fb2img__\(id)\""
             let dataURI = "data:\(entry.mime);base64,\(entry.data.base64EncodedString())"
-            html = html.replacingOccurrences(of: placeholder, with: dataURI)
+            html = html.replacingOccurrences(of: placeholder, with: "\"\(dataURI)\"")
         }
 
         let coverData = coverImageId.flatMap { binaries[$0]?.data }
@@ -142,10 +145,13 @@ final class FB2Parser: NSObject, XMLParserDelegate {
         case "coverpage":
             break
         case "image" where elementStack.contains("coverpage"):
-            let href = attrs["l:href"] ?? attrs["href"] ?? ""
+            let href = self.href(in: attrs)
             coverImageId = href.hasPrefix("#") ? String(href.dropFirst()) : href
         case "body":
             inBody = true
+            bodyCount += 1
+            // Footnotes and comments live in extra named bodies after the main text
+            inNotesBody = bodyCount > 1 && attrs["name"] != nil
         case "section" where inBody:
             sectionDepth += 1
             if sectionDepth == 1 {
@@ -166,7 +172,7 @@ final class FB2Parser: NSObject, XMLParserDelegate {
                 }
             }
         case "title" where inBody:
-            if sectionDepth == 1 && !sectionTitleRecorded {
+            if sectionDepth == 1 && !sectionTitleRecorded && !inNotesBody {
                 inSectionTitle = true
                 sectionTitleBuf = ""
             }
@@ -192,7 +198,7 @@ final class FB2Parser: NSObject, XMLParserDelegate {
         case "empty-line" where inBody:
             html += "<br>"
         case "a" where inBody:
-            let href = attrs["l:href"] ?? attrs["href"] ?? ""
+            let href = self.href(in: attrs)
             let noteType = attrs["type"] ?? ""
             if noteType == "note" || href.hasPrefix("#") {
                 inNote = true
@@ -202,7 +208,7 @@ final class FB2Parser: NSObject, XMLParserDelegate {
                 html += "<a href=\"\(escapeHTML(href))\">"
             }
         case "image" where inBody:
-            let href = attrs["l:href"] ?? attrs["xlink:href"] ?? attrs["href"] ?? ""
+            let href = self.href(in: attrs)
             let imgId = href.hasPrefix("#") ? String(href.dropFirst()) : href
             if !imgId.isEmpty {
                 html += "<img src=\"__fb2img__\(imgId)\">"
@@ -335,6 +341,11 @@ final class FB2Parser: NSObject, XMLParserDelegate {
 
     private func localName(_ name: String) -> String {
         name.components(separatedBy: ":").last ?? name
+    }
+
+    // The xlink prefix is chosen by the book: l:href, xlink:href or anything else
+    private func href(in attrs: [String: String]) -> String {
+        attrs["href"] ?? attrs.first { localName($0.key) == "href" }?.value ?? ""
     }
 
     private func escapeHTML(_ string: String) -> String {
