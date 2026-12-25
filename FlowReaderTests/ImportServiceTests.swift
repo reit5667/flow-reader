@@ -7,7 +7,7 @@ import XCTest
 final class ImportServiceTests: TemporaryFolderTestCase {
     private var container: ModelContainer!
     private var context: ModelContext!
-    private let name = "test-\(UUID().uuidString)"
+    private let fileName = "test-\(UUID().uuidString)"
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -42,9 +42,9 @@ final class ImportServiceTests: TemporaryFolderTestCase {
     private func fb2Zip(_ builder: ZipBuilder = ZipBuilder()) throws -> URL {
         let archive = try builder.build([
             .init(name: "readme.txt", data: Data("hi".utf8)),
-            .init(name: "\(name).fb2", data: Data(BookFixtures.fb2().utf8))
+            .init(name: "\(fileName).fb2", data: Data(BookFixtures.fb2().utf8))
         ])
-        return try write(archive, as: "\(name).zip")
+        return try write(archive, as: "\(fileName).zip")
     }
 
     private func assertImport(
@@ -68,12 +68,12 @@ final class ImportServiceTests: TemporaryFolderTestCase {
             afterBody: "<binary id=\"c.png\" content-type=\"image/png\">"
                 + "\(BookFixtures.png.base64EncodedString())</binary>"
         )
-        let book = try importBook(write(Data(xml.utf8), as: "\(name).fb2"))
+        let book = try importBook(write(Data(xml.utf8), as: "\(fileName).fb2"))
 
         XCTAssertEqual(book.title, "Тестовая книга")
         XCTAssertEqual(book.author, "Иван Петров")
         XCTAssertEqual(book.format, .fb2)
-        XCTAssertEqual(book.filePath, "Books/\(name).fb2")
+        XCTAssertEqual(book.filePath, "Books/\(fileName).fb2")
         XCTAssertEqual(try books().count, 1)
 
         let storage = FileStorageService.shared
@@ -83,7 +83,7 @@ final class ImportServiceTests: TemporaryFolderTestCase {
     }
 
     func testImportsEPUB() throws {
-        let book = try importBook(write(BookFixtures.simpleEPUB(), as: "\(name).EPUB"))
+        let book = try importBook(write(BookFixtures.simpleEPUB(), as: "\(fileName).EPUB"))
         XCTAssertEqual(book.title, "Тестовый EPUB")
         XCTAssertEqual(book.author, "Анна Смирнова")
         XCTAssertEqual(book.format, .epub)
@@ -91,8 +91,8 @@ final class ImportServiceTests: TemporaryFolderTestCase {
 
     func testUsesFileNameWhenBookHasNoTitle() throws {
         let xml = BookFixtures.fb2(title: "", authors: "")
-        let book = try importBook(write(Data(xml.utf8), as: "\(name).fb2"))
-        XCTAssertEqual(book.title, name)
+        let book = try importBook(write(Data(xml.utf8), as: "\(fileName).fb2"))
+        XCTAssertEqual(book.title, fileName)
         XCTAssertEqual(book.author, "Неизвестен")
     }
 
@@ -104,15 +104,16 @@ final class ImportServiceTests: TemporaryFolderTestCase {
 
     func testImportsZipMadeByFinder() throws {
         let url = try fb2Zip(ZipBuilder(usesDataDescriptors: true))
+        let result = Result { try importBook(url) }
         XCTExpectFailure("Известная ошибка: ZIP, созданный в Finder на Mac, не импортируется") {
-            XCTAssertNoThrow(try importBook(url))
+            if case .failure(let error) = result { XCTFail("\(error)") }
         }
     }
 
     // MARK: - Отказы
 
     func testRejectsSecondImportOfSameFile() throws {
-        let url = try write(Data(BookFixtures.fb2().utf8), as: "\(name).fb2")
+        let url = try write(Data(BookFixtures.fb2().utf8), as: "\(fileName).fb2")
         _ = try importBook(url)
         assertImport(url) { if case .alreadyExists = $0 { true } else { false } }
         XCTAssertEqual(try books().count, 1)
@@ -127,18 +128,18 @@ final class ImportServiceTests: TemporaryFolderTestCase {
     }
 
     func testRejectsUnsupportedFormat() throws {
-        let url = try write(Data("x".utf8), as: "\(name).pdf")
+        let url = try write(Data("x".utf8), as: "\(fileName).pdf")
         assertImport(url) { if case .unsupportedFormat = $0 { true } else { false } }
     }
 
     func testRejectsZipWithoutBooks() throws {
         let archive = try ZipBuilder().build([.init(name: "a.txt", data: Data("a".utf8))])
-        let url = try write(archive, as: "\(name).zip")
+        let url = try write(archive, as: "\(fileName).zip")
         assertImport(url) { if case .noBookInArchive = $0 { true } else { false } }
     }
 
     func testRejectsFileOver100MB() throws {
-        let url = try write(Data(), as: "\(name).fb2")
+        let url = try write(Data(), as: "\(fileName).fb2")
         let handle = try FileHandle(forWritingTo: url)
         try handle.truncate(atOffset: 100 * 1024 * 1024 + 1)
         try handle.close()
@@ -146,10 +147,10 @@ final class ImportServiceTests: TemporaryFolderTestCase {
     }
 
     func testBrokenBookLeavesNothingBehind() throws {
-        let url = try write(Data("<FictionBook><body>".utf8), as: "\(name).fb2")
+        let url = try write(Data("<FictionBook><body>".utf8), as: "\(fileName).fb2")
         assertImport(url) { if case .fileCorrupted = $0 { true } else { false } }
 
-        let saved = FileStorageService.shared.absoluteBookURL(relativePath: "Books/\(name).fb2")
+        let saved = FileStorageService.shared.absoluteBookURL(relativePath: "Books/\(fileName).fb2")
         XCTAssertFalse(FileManager.default.fileExists(atPath: saved.path))
         XCTAssertTrue(try books().isEmpty)
     }
