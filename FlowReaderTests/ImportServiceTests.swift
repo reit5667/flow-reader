@@ -104,8 +104,9 @@ final class ImportServiceTests: TemporaryFolderTestCase {
 
     func testImportsZipMadeByFinder() throws {
         let url = try fb2Zip(ZipBuilder(usesDataDescriptors: true))
+        let result = Result { try importBook(url) }
         XCTExpectFailure("Известная ошибка: ZIP, созданный в Finder на Mac, не импортируется") {
-            XCTAssertNoThrow(try importBook(url))
+            if case .failure(let error) = result { XCTFail("\(error)") }
         }
     }
 
