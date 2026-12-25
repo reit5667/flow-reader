@@ -42,6 +42,7 @@ final class ImportServiceTests: TemporaryFolderTestCase {
     private func fb2Zip(_ builder: ZipBuilder = ZipBuilder()) throws -> URL {
         let archive = try builder.build([
             .init(name: "readme.txt", data: Data("hi".utf8)),
+            .init(name: "__MACOSX/._\(fileName).fb2", data: Data("служебный файл Finder".utf8)),
             .init(name: "\(fileName).fb2", data: Data(BookFixtures.fb2().utf8))
         ])
         return try write(archive, as: "\(fileName).zip")
@@ -104,10 +105,8 @@ final class ImportServiceTests: TemporaryFolderTestCase {
 
     func testImportsZipMadeByFinder() throws {
         let url = try fb2Zip(ZipBuilder(usesDataDescriptors: true))
-        let result = Result { try importBook(url) }
-        XCTExpectFailure("Известная ошибка: ZIP, созданный в Finder на Mac, не импортируется") {
-            if case .failure(let error) = result { XCTFail("\(error)") }
-        }
+        let book = try importBook(url)
+        XCTAssertEqual(book.title, "Тестовая книга")
     }
 
     // MARK: - Отказы
@@ -122,9 +121,7 @@ final class ImportServiceTests: TemporaryFolderTestCase {
     func testRejectsSecondImportOfSameZip() throws {
         let url = try fb2Zip()
         _ = try importBook(url)
-        XCTExpectFailure("Известная ошибка: один и тот же ZIP можно импортировать дважды") {
-            assertImport(url) { if case .alreadyExists = $0 { true } else { false } }
-        }
+        assertImport(url) { if case .alreadyExists = $0 { true } else { false } }
     }
 
     func testRejectsUnsupportedFormat() throws {
