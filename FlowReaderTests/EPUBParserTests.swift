@@ -62,9 +62,7 @@ final class EPUBParserTests: TemporaryFolderTestCase {
             ),
             files: ["chapter 1.xhtml": Data(BookFixtures.chapter("Текст").utf8)]
         ))
-        XCTExpectFailure("Известная ошибка: глава с пробелом или кириллицей в имени файла пропадает") {
-            XCTAssertEqual(book.spineItems.count, 1)
-        }
+        XCTAssertEqual(book.spineItems.count, 1)
     }
 
     func testNestedTOCKeepsParentTitles() throws {
@@ -85,9 +83,7 @@ final class EPUBParserTests: TemporaryFolderTestCase {
                 "toc.ncx": Data(BookFixtures.ncx(toc).utf8)
             ]
         ))
-        XCTExpectFailure("Известная ошибка: названия частей пропадают из вложенного оглавления") {
-            XCTAssertEqual(book.tocItems.map(\.title), ["Часть первая", "Глава 1"])
-        }
+        XCTAssertEqual(book.tocItems.map(\.title), ["Часть первая", "Глава 1"])
     }
 
     // MARK: - Картинки и обложка
@@ -121,9 +117,7 @@ final class EPUBParserTests: TemporaryFolderTestCase {
             manifest: #"<item id="cover-img" href="cover.png" media-type="image/png"/>"#
                 + BookFixtures.chapterItem(id: "cover", href: "cover.xhtml")
         ))
-        XCTExpectFailure("Известная ошибка: вместо картинки обложки берётся страница cover.xhtml") {
-            XCTAssertEqual(book.coverData, BookFixtures.png)
-        }
+        XCTAssertEqual(book.coverData, BookFixtures.png)
     }
 
     private func epubWithCover(manifest: String) throws -> Data {
@@ -172,8 +166,6 @@ final class EPUBParserTests: TemporaryFolderTestCase {
             files: ["ch1.xhtml": Data(BookFixtures.chapter("1").utf8)],
             rootFiles: ["../" + name: Data("x".utf8)]
         ))
-        XCTExpectFailure("Известная ошибка: файл с ../ в имени распаковывается за пределы своей папки") {
-            XCTAssertFalse(FileManager.default.fileExists(atPath: escaped.path))
-        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: escaped.path))
     }
 }

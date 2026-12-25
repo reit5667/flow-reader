@@ -31,6 +31,7 @@
 		D15C0308CF78DA8D96D123B4 /* FB2Parser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57B0B9519041E91A503196D6 /* FB2Parser.swift */; };
 		D3DF4141BE4A86B0CFC164D0 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2255F5F6CDF5581602FB9096 /* SettingsView.swift */; };
 		F9176E6814047DFEDB1F0DED /* ImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B25EC7B4072043AA294D0FFE /* ImportService.swift */; };
+		D85B7E77FF4D61330524F26A /* ZIPExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD77228C4BE93BB6CC33CDBF /* ZIPExtractor.swift */; };
 		D37BDC18A42BA326535052E5 /* EPUBParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93971272D2FA6B76D48569E6 /* EPUBParserTests.swift */; };
 		1A34D706FD12223AAB3DD1EC /* FB2ParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8960BC8CF8D41DD44E287CB8 /* FB2ParserTests.swift */; };
 		3F4600D5DA4966B3FAF980F6 /* ImportServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9385A506DDDD17F930CEBC67 /* ImportServiceTests.swift */; };
@@ -71,6 +72,7 @@
 		A287DB973340BE918C505A5D /* Bookmark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bookmark.swift; sourceTree = "<group>"; };
 		A75BA336FDE2BE2D93D2EAA5 /* ReaderSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderSettings.swift; sourceTree = "<group>"; };
 		B25EC7B4072043AA294D0FFE /* ImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportService.swift; sourceTree = "<group>"; };
+		DD77228C4BE93BB6CC33CDBF /* ZIPExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZIPExtractor.swift; sourceTree = "<group>"; };
 		C3C48CB5E7755DBBB209C985 /* EPUBParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPUBParser.swift; sourceTree = "<group>"; };
 		CF020326510F89C672F7790A /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		E5BF5EA5D50699F1032C479B /* SelectionToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionToolbar.swift; sourceTree = "<group>"; };
@@ -140,6 +142,7 @@
 				57B0B9519041E91A503196D6 /* FB2Parser.swift */,
 				18263F47D915C2BD2BF8C118 /* FileStorageService.swift */,
 				B25EC7B4072043AA294D0FFE /* ImportService.swift */,
+				DD77228C4BE93BB6CC33CDBF /* ZIPExtractor.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -365,6 +368,7 @@
 				834BDAF31D4A681E2ADC12C4 /* FileStorageService.swift in Sources */,
 				10910B11A7FD46E2A4EC250D /* FlowReaderApp.swift in Sources */,
 				F9176E6814047DFEDB1F0DED /* ImportService.swift in Sources */,
+				D85B7E77FF4D61330524F26A /* ZIPExtractor.swift in Sources */,
 				B483519039F0227B78327373 /* LibraryView.swift in Sources */,
 				8723263786A24F09DA267DC6 /* ReaderControlsView.swift in Sources */,
 				74280B6A9122E9B57947375F /* ReaderSettings.swift in Sources */,

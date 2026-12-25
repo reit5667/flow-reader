@@ -70,9 +70,7 @@ final class FB2ParserTests: TemporaryFolderTestCase {
         <body name="notes"><section id="n1"><title><p>1</p></title><p>Текст сноски</p></section></body>
         """
         let result = try parse(BookFixtures.fb2(afterBody: notes))
-        XCTExpectFailure("Известная ошибка: сноски попадают в оглавление как главы") {
-            XCTAssertEqual(result.tocItems.map(\.title), ["Глава 1"])
-        }
+        XCTAssertEqual(result.tocItems.map(\.title), ["Глава 1"])
     }
 
     // MARK: - Картинки
@@ -94,12 +92,10 @@ final class FB2ParserTests: TemporaryFolderTestCase {
             afterBody: "<binary id=\"pic.png\" content-type=\"image/png\">"
                 + "\(BookFixtures.png.base64EncodedString())</binary>"
         ))
-        XCTExpectFailure("Известная ошибка: обложка со ссылкой xlink:href не находится") {
-            XCTAssertEqual(result.metadata.coverData, BookFixtures.png)
-        }
+        XCTAssertEqual(result.metadata.coverData, BookFixtures.png)
     }
 
-    /// Порядок замены картинок случайный, поэтому пар много: хотя бы одна сломается почти наверняка.
+    /// Порядок замены картинок случайный, поэтому пар много: ошибка проявится почти наверняка.
     func testImagesWithSimilarNamesDoNotMix() throws {
         var body = "<section>"
         var binaries = ""
@@ -115,8 +111,6 @@ final class FB2ParserTests: TemporaryFolderTestCase {
         body += "</section>"
         let html = try parse(BookFixtures.fb2(body: body, afterBody: binaries)).html
 
-        XCTExpectFailure("Известная ошибка: картинка pic_10 портится, если в книге есть pic_1") {
-            XCTAssertEqual(expected.filter { !html.contains($0) }.count, 0, "испорченные картинки")
-        }
+        XCTAssertEqual(expected.filter { !html.contains($0) }.count, 0, "испорченные картинки")
     }
 }

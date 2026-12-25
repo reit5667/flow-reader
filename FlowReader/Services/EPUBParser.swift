@@ -46,119 +46,8 @@ final class EPUBParser: NSObject {
         try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
 
         let data = try Data(contentsOf: epubURL)
-        try extractZIP(data: data, to: dest)
+        try ZIPExtractor.extract(data: data, to: dest)
         return dest
-    }
-
-    // MARK: - ZIP extraction (minimal PKZip reader)
-
-    private func extractZIP(data: Data, to destDir: URL) throws {
-        let bytes = [UInt8](data)
-        let count = bytes.count
-
-        // Parse Central Directory for correct sizes (handles data descriptors)
-        guard let eocdPos = findEOCD(bytes: bytes, count: count) else { return }
-
-        let cdOffset = int32LE(bytes, eocdPos + 16)
-        let cdCount  = int16LE(bytes, eocdPos + 8)
-
-        var cdPos = cdOffset
-        for _ in 0..<cdCount {
-            guard cdPos + 46 <= count,
-                  bytes[cdPos] == 0x50, bytes[cdPos+1] == 0x4B,
-                  bytes[cdPos+2] == 0x01, bytes[cdPos+3] == 0x02 else { break }
-
-            let compression      = UInt16(bytes[cdPos+10]) | (UInt16(bytes[cdPos+11]) << 8)
-            let compressedSize   = int32LE(bytes, cdPos + 20)
-            let uncompressedSize = int32LE(bytes, cdPos + 24)
-            let fnLen            = int16LE(bytes, cdPos + 28)
-            let extraLen         = int16LE(bytes, cdPos + 30)
-            let commentLen       = int16LE(bytes, cdPos + 32)
-            let lhOffset         = int32LE(bytes, cdPos + 42)
-
-            let fnStart = cdPos + 46
-            let fnEnd   = fnStart + fnLen
-            guard fnEnd <= count else { break }
-
-            let fnBytes = Array(bytes[fnStart..<fnEnd])
-            let filename = String(bytes: fnBytes, encoding: .utf8)
-                        ?? String(bytes: fnBytes, encoding: .isoLatin1)
-                        ?? ""
-
-            cdPos += 46 + fnLen + extraLen + commentLen
-
-            guard !filename.isEmpty, !filename.hasSuffix("/") else { continue }
-
-            // Seek to local header to find actual data offset
-            guard lhOffset + 30 <= count,
-                  bytes[lhOffset] == 0x50, bytes[lhOffset+1] == 0x4B,
-                  bytes[lhOffset+2] == 0x03, bytes[lhOffset+3] == 0x04 else { continue }
-
-            let lhFnLen    = int16LE(bytes, lhOffset + 26)
-            let lhExtraLen = int16LE(bytes, lhOffset + 28)
-            let dataStart  = lhOffset + 30 + lhFnLen + lhExtraLen
-            let dataEnd    = dataStart + compressedSize
-            guard dataEnd <= count else { continue }
-
-            let fileURL = destDir.appendingPathComponent(filename)
-            try? FileManager.default.createDirectory(
-                at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-
-            let compressedData = Data(bytes[dataStart..<dataEnd])
-            let fileData: Data
-            if compression == 8 {
-                fileData = try rawInflate(compressedData, outputSize: uncompressedSize)
-            } else {
-                fileData = compressedData
-            }
-            try fileData.write(to: fileURL)
-        }
-    }
-
-    private func findEOCD(bytes: [UInt8], count: Int) -> Int? {
-        var i = count - 22
-        while i >= 0 {
-            if bytes[i] == 0x50, bytes[i+1] == 0x4B, bytes[i+2] == 0x05, bytes[i+3] == 0x06 { return i }
-            i -= 1
-        }
-        return nil
-    }
-
-    private func int32LE(_ b: [UInt8], _ o: Int) -> Int {
-        Int(UInt32(b[o]) | (UInt32(b[o+1]) << 8) | (UInt32(b[o+2]) << 16) | (UInt32(b[o+3]) << 24))
-    }
-
-    private func int16LE(_ b: [UInt8], _ o: Int) -> Int {
-        Int(UInt16(b[o]) | (UInt16(b[o+1]) << 8))
-    }
-
-    // MARK: - Raw deflate (ZIP method 8, no zlib header/checksum wrapper)
-
-    private func rawInflate(_ compressed: Data, outputSize: Int) throws -> Data {
-        guard !compressed.isEmpty, outputSize > 0 else { return Data() }
-
-        var output = Data(count: outputSize)
-        var status = Int32(Z_DATA_ERROR)
-
-        compressed.withUnsafeBytes { src in
-            guard let srcBase = src.baseAddress else { return }
-            output.withUnsafeMutableBytes { dst in
-                guard let dstBase = dst.baseAddress else { return }
-                var strm = z_stream()
-                strm.next_in  = UnsafeMutablePointer<Bytef>(mutating: srcBase.assumingMemoryBound(to: Bytef.self))
-                strm.avail_in = uInt(compressed.count)
-                strm.next_out = dstBase.assumingMemoryBound(to: Bytef.self)
-                strm.avail_out = uInt(outputSize)
-                guard inflateInit2_(&strm, -15, "1.2.11", Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return }
-                status = inflate(&strm, Z_FINISH)
-                inflateEnd(&strm)
-            }
-        }
-
-        guard status == Z_STREAM_END else {
-            throw EPUBParserError.xmlParseError
-        }
-        return output
     }
 
     // MARK: - OPF location
@@ -185,7 +74,7 @@ final class EPUBParser: NSObject {
 
         var coverData: Data?
         if let coverHref = result.coverHref {
-            coverData = try? Data(contentsOf: epubRoot.appendingPathComponent(coverHref))
+            coverData = try? Data(contentsOf: resolve(coverHref, in: epubRoot))
         }
 
         if metadataOnly {
@@ -201,7 +90,7 @@ final class EPUBParser: NSObject {
         // Read spine HTML content now (before defer cleanup deletes unzipDir).
         // Images are embedded as base64 data URIs so no baseURL is needed after cleanup.
         let spineItems: [EPUBSpineItem] = result.spineHrefs.compactMap { href in
-            let url = epubRoot.appendingPathComponent(href)
+            let url = resolve(href, in: epubRoot)
             guard let html = try? String(contentsOf: url, encoding: .utf8) else { return nil }
             let baseDir = url.deletingLastPathComponent()
             let embeddedHTML = embedImages(in: html, baseDir: baseDir)
@@ -211,7 +100,7 @@ final class EPUBParser: NSObject {
         // Parse NCX for TOC
         var tocItems: [TOCItem] = []
         if let ncxHref = result.ncxHref {
-            let ncxURL = epubRoot.appendingPathComponent(ncxHref)
+            let ncxURL = resolve(ncxHref, in: epubRoot)
             tocItems = (try? NCXParser().parse(url: ncxURL, spineHrefs: result.spineHrefs)) ?? []
         }
         if tocItems.isEmpty {
@@ -225,6 +114,15 @@ final class EPUBParser: NSObject {
             spineItems: spineItems,
             tocItems: tocItems
         )
+    }
+
+    // Hrefs are URLs, so "chapter 1.xhtml" is usually written as "chapter%201.xhtml".
+    // Some books skip the encoding, so the name as written is tried first.
+    private func resolve(_ href: String, in root: URL) -> URL {
+        let literal = root.appendingPathComponent(href)
+        guard !FileManager.default.fileExists(atPath: literal.path),
+              let decoded = href.removingPercentEncoding else { return literal }
+        return root.appendingPathComponent(decoded)
     }
 
     // Replace relative img src with base64 data URIs so images survive temp dir cleanup.
@@ -312,7 +210,9 @@ private final class OPFParser: NSObject, XMLParserDelegate {
     private var result = OPFResult()
     private var manifest: [String: (href: String, mediaType: String)] = [:]
     private var spineIdRefs: [String] = []
-    private var coverManifestId: String?
+    private var coverPropertyId: String?
+    private var coverMetaId: String?
+    private var coverGuessId: String?
 
     private var currentElement = ""
     private var currentText = ""
@@ -327,9 +227,11 @@ private final class OPFParser: NSObject, XMLParserDelegate {
 
         result.spineHrefs = spineIdRefs.compactMap { manifest[$0]?.href }
 
-        if let coverId = coverManifestId {
-            result.coverHref = manifest[coverId]?.href
-        }
+        // The id "cover" often belongs to the cover page, so (X)HTML items are skipped
+        result.coverHref = [coverPropertyId, coverMetaId, coverGuessId]
+            .compactMap { $0.flatMap { manifest[$0] } }
+            .first { !$0.mediaType.contains("html") }?
+            .href
 
         // Find NCX by media-type
         for (_, item) in manifest {
@@ -353,8 +255,11 @@ private final class OPFParser: NSObject, XMLParserDelegate {
             if let id = attrs["id"], let href = attrs["href"] {
                 let mediaType = attrs["media-type"] ?? ""
                 manifest[id] = (href: href, mediaType: mediaType)
-                if id == "cover-image" || id == "cover" || attrs["properties"] == "cover-image" {
-                    coverManifestId = id
+                if attrs["properties"]?.components(separatedBy: " ").contains("cover-image") == true {
+                    coverPropertyId = id
+                }
+                if (id == "cover-image" || id == "cover") && !mediaType.contains("html") {
+                    coverGuessId = id
                 }
             }
         case "itemref":
@@ -363,7 +268,7 @@ private final class OPFParser: NSObject, XMLParserDelegate {
             }
         case "meta":
             if attrs["name"] == "cover", let content = attrs["content"] {
-                coverManifestId = content
+                coverMetaId = content
             }
         default:
             break
@@ -402,7 +307,8 @@ private final class NCXParser: NSObject, XMLParserDelegate {
     }
 
     private var navPoints: [NavPoint] = []
-    private var currentNavPoint: NavPoint?
+    // Indices of the navPoints that are still open: chapters are nested inside parts
+    private var openNavPoints: [Int] = []
     private var inNavLabel = false
     private var inText = false
     private var textBuf = ""
@@ -413,17 +319,19 @@ private final class NCXParser: NSObject, XMLParserDelegate {
         xmlParser.delegate = self
         xmlParser.parse()
 
-        return navPoints.enumerated().compactMap { (i, np) in
-            guard !np.title.isEmpty else { return nil }
+        return navPoints.filter { !$0.title.isEmpty }.enumerated().map { (i, np) in
             // Match src filename to spine index
             let srcFile = np.src.components(separatedBy: "#").first ?? np.src
-            let srcFilename = (srcFile as NSString).lastPathComponent
+            let srcFilename = filename(of: srcFile)
             let spineIndex = spineHrefs.firstIndex(where: { href in
-                let hrefFilename = (href as NSString).lastPathComponent
-                return hrefFilename == srcFilename
+                filename(of: href) == srcFilename
             }) ?? i
             return TOCItem(index: spineIndex, title: np.title)
         }
+    }
+
+    private func filename(of href: String) -> String {
+        ((href.removingPercentEncoding ?? href) as NSString).lastPathComponent
     }
 
     func parser(_ parser: XMLParser, didStartElement elementName: String,
@@ -432,14 +340,17 @@ private final class NCXParser: NSObject, XMLParserDelegate {
         let tag = elementName.components(separatedBy: ":").last ?? elementName
         switch tag {
         case "navPoint":
-            currentNavPoint = NavPoint()
+            openNavPoints.append(navPoints.count)
+            navPoints.append(NavPoint())
         case "navLabel":
             inNavLabel = true
         case "text" where inNavLabel:
             inText = true
             textBuf = ""
         case "content":
-            currentNavPoint?.src = attrs["src"] ?? ""
+            if let current = openNavPoints.last {
+                navPoints[current].src = attrs["src"] ?? ""
+            }
         default:
             break
         }
@@ -455,15 +366,14 @@ private final class NCXParser: NSObject, XMLParserDelegate {
         switch tag {
         case "navLabel":
             inNavLabel = false
-        case "text":
+        case "text" where inText:
             inText = false
-            currentNavPoint?.title = textBuf.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let current = openNavPoints.last {
+                navPoints[current].title = textBuf.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             textBuf = ""
         case "navPoint":
-            if let np = currentNavPoint, !np.title.isEmpty {
-                navPoints.append(np)
-            }
-            currentNavPoint = nil
+            _ = openNavPoints.popLast()
         default:
             break
         }

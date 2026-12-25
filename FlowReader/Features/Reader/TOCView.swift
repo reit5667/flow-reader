@@ -1,7 +1,7 @@
 import SwiftUI
 
-struct TOCItem: Identifiable {
-    var id: Int { index }
+struct TOCItem {
+    /// Chapter number in the book. Several items can point to the same chapter.
     let index: Int
     let title: String
 }
@@ -20,7 +20,7 @@ struct TOCView: View {
 
     var body: some View {
         NavigationStack {
-            List(items) { item in
+            List(Array(items.enumerated()), id: \.offset) { _, item in
                 Button {
                     onSelect(item)
                     dismiss()
