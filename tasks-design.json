@@ -142,7 +142,7 @@
         "Фон: DS.Color.surface",
         "Drag handle: DS.Color.separator",
         "Слайдер tint: DS.Color.accent",
-        "Текст прогресса: '\(Int(progress * 100))%', 12pt, textTertiary, рядом со слайдером",
+        "Текст прогресса: '\\(Int(progress * 100))%', 12pt, textTertiary, рядом со слайдером",
         "Кнопки: иконки DS.Color.textSecondary"
       ],
       "test_steps": [
