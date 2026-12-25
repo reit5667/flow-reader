@@ -17,6 +17,7 @@
 | Файл | Что внутри |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Как устроен код и известные ограничения |
+| [docs/testing.md](docs/testing.md) | Автотесты: как запускать и что они проверяют |
 | [PRD-FlowReader-2026-06-28.md](PRD-FlowReader-2026-06-28.md) | Исходные требования к продукту |
 | [PRD-Design-FlowReader-2026-07-03.md](PRD-Design-FlowReader-2026-07-03.md) | Дизайн v2, действующая версия |
 | [tasks-design.json](tasks-design.json) | Задачи по дизайну v2 |
